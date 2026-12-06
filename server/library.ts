@@ -5,7 +5,9 @@ import { basename, dirname, relative, resolve, sep } from "node:path";
 // The files the server was started on: folders (searched for Markdown, as the
 // page searches an opened folder) and single files. Paths the page asks for
 // are '/'-separated and relative to the library's root, the folder holding
-// them all, and can't reach outside it.
+// them all. Only files inside the folders given (a file's own folder, for a
+// file) can be read: the root can be far wider (two repos served at once make
+// it their parent, holding every other project too).
 
 const MARKDOWN_RE = /\.(md|markdown)$/i;
 const SKIP_DIRS = new Set(["node_modules", ".git"]);
@@ -50,6 +52,8 @@ export async function openLibrary(args: string[]): Promise<Library> {
   }
   const root = commonFolder(entries.map((e) => (e.isDir ? e.path : dirname(e.path))));
   const toDocPath = (path: string) => relative(root, path).split(sep).join("/");
+  /** The folders files may be read from: each folder given, and each file's own folder. */
+  const readable = entries.map((e) => (e.isDir ? e.path : dirname(e.path)));
   const only = entries.length === 1 ? entries[0] : null;
 
   return {
@@ -75,7 +79,7 @@ export async function openLibrary(args: string[]): Promise<Library> {
       try {
         // The real path, so a link inside the folder can't lead out of it, or to a hidden file in it.
         const real = await realpath(resolve(root, ...parts));
-        if (!real.startsWith(root.endsWith(sep) ? root : root + sep)) return null;
+        if (!readable.some((folder) => real.startsWith(folder.endsWith(sep) ? folder : folder + sep))) return null;
         if (relative(root, real).split(sep).some(isHiddenOrRelative) || !(await stat(real)).isFile()) return null;
         return real;
       } catch {

@@ -90,6 +90,14 @@ describe("resolve", () => {
     expect(await library.resolve("link.txt")).toBeNull();
   });
 
+  it("refuses a file in the folder holding those given, but outside each of them", async () => {
+    // Serving notes/a.md and other/ makes the root their parent, which also holds outside.txt.
+    const library = await openLibrary([join(dir, "notes/a.md"), join(dir, "other")]);
+    expect(await library.resolve("other/e.md")).toBe(join(library.root, "other/e.md"));
+    expect(await library.resolve("notes/img.png")).toBe(join(library.root, "notes/img.png"));
+    expect(await library.resolve("outside.txt")).toBeNull();
+  });
+
   it("refuses a link to a hidden file inside the root", async () => {
     const library = await openLibrary([join(dir, "notes")]);
     expect(await library.resolve("env-link.txt")).toBeNull();
