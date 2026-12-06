@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createApp } from "./app.ts";
+import { createFileServer } from "./files.ts";
 import { LibraryError, openLibrary } from "./library.ts";
 import { DEFAULT_PORT, isPortFree, PortError, resolvePort, type PortMode } from "./ports.ts";
 import { notedServerOn, removeNote, runningServers, stop, writeNote } from "./registry.ts";
@@ -27,6 +28,11 @@ Options:
                   machines connect; there's no login, so anyone who can reach
                   this machine can read the files served
   --no-demo       Leave the demo docs out of the doc list
+  --run-html      Open the files docs link to (an HTML map, say) as pages, from a
+                  second port, where they run scripts and reach the web. They
+                  can't read md-display or its files, but they can do anything
+                  a web page can: use it only for files you trust
+  --html-port <n> The port for --run-html (default: the main port + 1)
   --no-browser    Don't open a browser tab on start
   -h, --help      Show this help
 `;
@@ -50,6 +56,8 @@ function options() {
         wipe: { type: "boolean" },
         host: { type: "string", default: "127.0.0.1" },
         "no-demo": { type: "boolean" },
+        "run-html": { type: "boolean" },
+        "html-port": { type: "string" },
         "no-browser": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
@@ -107,8 +115,24 @@ async function main(): Promise<void> {
     throw e;
   }
 
-  const app = createApp({ library, pageDir, demo: !values["no-demo"], anyHost: !LOOPBACK.has(host) });
+  let htmlPort: number | null = null;
+  if (values["run-html"]) {
+    htmlPort = values["html-port"] === undefined ? port + 1 : Number(values["html-port"]);
+    if (!Number.isInteger(htmlPort) || htmlPort < 1 || htmlPort > 65535 || htmlPort === port) {
+      fail(`--html-port must be 1–65535, and not the main port, not ${values["html-port"]}.`);
+    }
+    if (!(await isPortFree(htmlPort, host))) fail(`port ${htmlPort}, for --run-html, is in use. Try another --html-port.`);
+  } else if (values["html-port"] !== undefined) {
+    fail("--html-port needs --run-html.");
+  }
+
+  const anyHost = !LOOPBACK.has(host);
+  const app = createApp({ library, pageDir, demo: !values["no-demo"], anyHost, htmlPort });
   const server = createServer(app);
+  const fileServer = htmlPort ? createServer(createFileServer({ library, anyHost })) : null;
+  fileServer?.on("error", (e: NodeJS.ErrnoException) =>
+    fail(e.code === "EADDRINUSE" ? `port ${htmlPort}, for --run-html, is in use. Try another --html-port.` : e.message),
+  );
   server.on("error", (e: NodeJS.ErrnoException) =>
     fail(e.code === "EADDRINUSE" ? `port ${port} is in use. Try --next or another --port.` : e.message),
   );
@@ -120,6 +144,14 @@ async function main(): Promise<void> {
     if (!LOOPBACK.has(host)) {
       process.stdout.write(`⚠️ Listening on ${host}: anyone who can reach this machine can read these files.\n`);
     }
+    // Started once the main server is listening, so its address is always the first printed.
+    if (fileServer && htmlPort) {
+      fileServer.listen(htmlPort, host, () =>
+        process.stdout.write(
+          `Linked files open as pages from http://127.0.0.1:${htmlPort}/ (--run-html): they can run scripts and reach the web.\n`,
+        ),
+      );
+    }
     if (!values["no-browser"]) openBrowser(url);
   });
 
@@ -129,6 +161,8 @@ async function main(): Promise<void> {
     stopping = true;
     removeNote(process.pid);
     app.close();
+    fileServer?.close();
+    fileServer?.closeAllConnections();
     server.close(() => process.exit(0));
     server.closeAllConnections();
   };

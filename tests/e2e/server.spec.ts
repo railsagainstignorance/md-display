@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -201,4 +201,75 @@ test("started on one file, opens it; --no-demo leaves the demo out", async ({ pa
   await page.goto(url);
   await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc B");
   await expect(page.locator("#mdd-doc-select option")).toHaveText(["b.md"]);
+});
+
+test.describe("--run-html", () => {
+  // A map page as a project might generate one: a script, and a file beside it it loads.
+  const MAP = `<!doctype html><title>map</title><script src="data.js"></script>
+<script>
+  document.title = "ran: " + window.DATA;
+  // md-display's API, from this other site: refused (it answers only its own page)
+  fetch(new URLSearchParams(location.search).get("api"))
+    .then((r) => r.text(), (e) => "blocked")
+    .then((t) => { document.body.dataset.api = t.includes("md-display") || t.includes("Doc A") ? "read" : "refused"; });
+</script>`;
+
+  function writeMap() {
+    mkdirSync(join(dir, "notes/out"), { recursive: true });
+    writeFileSync(join(dir, "notes/out/map.html"), MAP);
+    writeFileSync(join(dir, "notes/out/data.js"), 'window.DATA = "from data.js";');
+    writeFileSync(join(dir, "notes/a.md"), "# Doc A\n\n[the map](out/map.html#zoom)\n");
+  }
+
+  test("opens a linked page from the file port, where it runs but can't read md-display", async ({ page, context }) => {
+    writeMap();
+    const htmlPort = await freePort();
+    const base = await serve("--run-html", "--html-port", String(htmlPort), join(dir, "notes"));
+    await page.goto(base);
+    const link = page.getByText("the map", { exact: true });
+    const href = await link.getAttribute("href");
+    expect(href).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${htmlPort}/.+/notes/out/map\\.html#zoom$`));
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    const api = new URL("/api/docs", base).href;
+    const map = await context.newPage();
+    await map.goto(`${href!.replace("#zoom", "")}?api=${encodeURIComponent(api)}`);
+    await expect(map).toHaveTitle("ran: from data.js");
+    await expect(map.locator("body")).toHaveAttribute("data-api", "refused");
+  });
+
+  test("serves only files md-display can read: inside the folders given, nothing hidden", async ({ request }) => {
+    writeMap();
+    writeFileSync(join(dir, "notes/.secret.html"), "secret");
+    writeFileSync(join(dir, "outside.html"), "outside");
+    const htmlPort = await freePort();
+    await serve("--run-html", "--html-port", String(htmlPort), join(dir, "notes"));
+    const at = (path: string) => request.get(`http://127.0.0.1:${htmlPort}${path}`);
+    // the real path: md-display serves files at theirs (the temp folder is reached through a link on macOS)
+    const notes = realpathSync(join(dir, "notes")).split("/").map(encodeURIComponent).join("/");
+    expect((await at(`${notes}/out/map.html`)).status()).toBe(200);
+    expect((await at(`${notes}/out/map.html`)).headers()["content-security-policy"]).toBeUndefined();
+    for (const path of [`${notes}/.secret.html`, `${notes}/../outside.html`, `${notes}/%2E%2E/outside.html`, "/etc/passwd", "/"]) {
+      expect((await at(path)).status(), path).toBe(404);
+    }
+    const res = await request.get(`http://127.0.0.1:${htmlPort}${notes}/out/map.html`, { headers: { host: "evil.example" } });
+    expect(res.status()).toBe(403);
+  });
+
+  test("off by default: the link stays inert, and nothing listens on a file port", async ({ page }) => {
+    writeMap();
+    const base = await serve(join(dir, "notes"));
+    await page.goto(base);
+    await expect(page.getByText("the map", { exact: true })).not.toHaveAttribute("href");
+    const info = await page.evaluate(async () => (await fetch("./api/server")).json());
+    expect(info.html).toBeNull();
+  });
+
+  test("--html-port needs --run-html, and can't be the main port", async () => {
+    await expect(serve("--html-port", "9999", join(dir, "notes"))).rejects.toThrow(/--html-port needs --run-html/);
+    const port = String(await freePort()); // a later --port wins over the one serve() passes
+    await expect(serve("--port", port, "--run-html", "--html-port", port, join(dir, "notes"))).rejects.toThrow(
+      /--html-port must be .* not the main port/,
+    );
+  });
 });

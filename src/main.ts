@@ -174,6 +174,7 @@ function linkTargets(doc: DocRef): LinkTargets {
   return {
     docPath: doc.path,
     docIdFor: (path) => docs.find((d) => d.source === doc.source && d.path === path)?.id ?? null,
+    fileUrl: (path) => doc.source.fileUrl?.(path) ?? null,
     imageUrl: (path) => {
       const key = `${doc.source.key}/${path}`;
       let url = imageUrls.get(key);

@@ -29,6 +29,11 @@ export interface DocSource {
   /** A file beside the docs (an image, say); null if it isn't there or can't be reached. */
   readAsset(path: string): Promise<Blob | null>;
   /**
+   * Where the file at `path` opens as a page of its own (an HTML map, say);
+   * absent or null when the source doesn't open files that way.
+   */
+  fileUrl?(path: string): string | null;
+  /**
    * Calls onChange when the file at `path` changes; returns a function that
    * stops watching. Absent when the source can't see changes (then the page
    * offers a Reload button instead).

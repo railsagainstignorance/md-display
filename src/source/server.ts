@@ -10,6 +10,8 @@ export interface ServerInfo {
   startDoc: string | null;
   /** List the bundled demo docs too. */
   demo: boolean;
+  /** `--run-html`: the port linked files open from, and the URL path of the served root there. */
+  html: { port: number; base: string } | null;
 }
 
 /**
@@ -33,8 +35,18 @@ export class ServerSource implements DocSource {
   private events: EventSource | null = null;
   private readonly listeners = new Map<string, Set<() => void>>();
 
+  private readonly html: ServerInfo["html"];
+
   constructor(info: ServerInfo) {
     this.label = `📁 ${info.label}`;
+    this.html = info.html ?? null;
+  }
+
+  /** The file's address on the --run-html port: a different site, so it runs apart from this page. */
+  fileUrl(path: string): string | null {
+    if (!this.html) return null;
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    return `${location.protocol}//${location.hostname}:${this.html.port}${this.html.base}/${encoded}`;
   }
 
   async listDocs(): Promise<DocEntry[]> {

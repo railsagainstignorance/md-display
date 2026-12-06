@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
+import { rootUrlPath } from "./files.ts";
 import type { Library } from "./library.ts";
 
 // The local server's requests: the built page (dist/), and under /api/ the
@@ -45,7 +46,7 @@ const PASSIVE_TYPES = new Set([".md", ".markdown", ".txt", ".png", ".jpg", ".jpe
  * own, so it can't read the API or the service worker's cache as md-display.
  */
 const FILE_CSP = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const KEEPALIVE_MS = 25_000;
 
 export interface AppOptions {
@@ -56,11 +57,13 @@ export interface AppOptions {
   demo: boolean;
   /** Accept any Host header: serving to the network (`--host`). */
   anyHost: boolean;
+  /** `--run-html`: the port linked files are served from (see files.ts); null when off. */
+  htmlPort?: number | null;
 }
 
 export type Handler = ((req: IncomingMessage, res: ServerResponse) => void) & { close(): void };
 
-export function createApp({ library, pageDir, demo, anyHost }: AppOptions): Handler {
+export function createApp({ library, pageDir, demo, anyHost, htmlPort = null }: AppOptions): Handler {
   const streams = new Set<ServerResponse>();
   const stopWatching = library.watch((path) => {
     for (const res of streams) res.write(`data: ${JSON.stringify({ path })}\n\n`);
@@ -83,7 +86,14 @@ export function createApp({ library, pageDir, demo, anyHost }: AppOptions): Hand
 
     switch (url.pathname) {
       case "/api/server":
-        return json(res, { app: "md-display", pid: process.pid, label: library.label, startDoc: library.startDoc, demo });
+        return json(res, {
+          app: "md-display",
+          pid: process.pid,
+          label: library.label,
+          startDoc: library.startDoc,
+          demo,
+          html: htmlPort ? { port: htmlPort, base: rootUrlPath(library.root) } : null,
+        });
       case "/api/docs":
         return library.listGrouped().then(
           (docs) => json(res, docs),
@@ -137,7 +147,7 @@ function sendDocFile(req: IncomingMessage, res: ServerResponse, file: string) {
   sendFile(req, res, file);
 }
 
-function sendFile(req: IncomingMessage, res: ServerResponse, file: string, cacheControl = "no-store") {
+export function sendFile(req: IncomingMessage, res: ServerResponse, file: string, cacheControl = "no-store") {
   res.writeHead(200, {
     "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
     "cache-control": cacheControl,
@@ -154,7 +164,7 @@ function json(res: ServerResponse, value: unknown) {
   res.end(JSON.stringify(value));
 }
 
-function send(res: ServerResponse, status: number, message: string) {
+export function send(res: ServerResponse, status: number, message: string) {
   res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
   res.end(message);
 }

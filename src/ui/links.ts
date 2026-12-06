@@ -7,6 +7,8 @@ export interface LinkTargets {
   docIdFor(path: string): string | null;
   /** A URL the page can show the image at `path` from; null if it can't be reached. */
   imageUrl(path: string): Promise<string | null>;
+  /** Where the file at `path` opens as a page of its own (`--run-html`); null when files don't. */
+  fileUrl(path: string): string | null;
 }
 
 /**
@@ -14,7 +16,9 @@ export interface LinkTargets {
  * to them inside md-display; other relative links (files that aren't open)
  * become inert, since they'd lead nowhere on this site, as do links into
  * md-display's own address (its local server's files, say: a doc can't send
- * the reader to a file of its choosing on this site); relative image paths
+ * the reader to a file of its choosing on this site). With `--run-html`, a
+ * link to a file that isn't open opens it in a new tab from the file port,
+ * apart from this page. Relative image paths
  * are parked in `data-mdd-src` until loadImages() fills them in. Slide
  * backgrounds (`data-mdd-bg`, and the `backgroundImage` directive in
  * `data-mdd-bg-image`) are shown straight away when external, else loaded too.
@@ -52,6 +56,10 @@ export function rewriteLinks(root: ParentNode, targets: LinkTargets): void {
       a.href = `?${new URLSearchParams({ doc: id })}${target.fragment ? `#${target.fragment}` : ""}`;
       a.dataset.mddDoc = id;
       a.dataset.mddFragment = target.fragment;
+    } else if (targets.fileUrl(target.path)) {
+      a.href = `${targets.fileUrl(target.path)}${target.fragment ? `#${target.fragment}` : ""}`;
+      a.target = "_blank";
+      a.rel = "noopener";
     } else {
       a.removeAttribute("href");
       a.classList.add("mdd-unavailable");

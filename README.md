@@ -80,11 +80,27 @@ It opens `http://127.0.0.1:8765/` in your browser and serves until Ctrl+C.
 | `--host 0.0.0.0` | Let other machines connect. There's no login, so it prints a warning. |
 | `--no-demo` | Leave the demo docs out of the doc list. |
 | `--no-browser` | Don't open a browser tab on start. |
+| `--run-html` | Open the files docs link to (an HTML map, say) as pages, from a second port. See below. |
+| `--html-port 8766` | The port for `--run-html` (the default is the main port + 1). |
 
-Only files under the folder served can be read, never hidden ones (such as
-`.env`), and only by pages from this machine. Running servers are noted in
+Only files inside the folders served (a file's own folder, for a file) can be
+read, never hidden ones (such as `.env`), and only by pages from this machine.
+Docs are grouped by the git checkout they're in, so a project's main checkout
+and its worktrees are told apart; the label above the doc list says which one
+the doc shown is from. Running servers are noted in
 `~/.md-display/servers/` so `--wipe` can find them; each is asked to confirm
 it's md-display before it's stopped.
+
+### Linked pages (`--run-html`)
+
+A doc's links to other files (an HTML map it made, say) do nothing by
+default: a doc's files can come from anyone, a cloned repo say, and md-display
+won't run them. With `--run-html`, they open in a new tab from a second port,
+at their full path (`http://127.0.0.1:8766/Users/me/proj/out/map.html`), as
+pages that run their scripts and load what they need from the web (a map's
+tiles, say, which refuse pages opened as files). To the browser that port is
+another site, so a page there can't read md-display or its files, but it can
+do anything a web page can. Use it only for files you trust.
 
 ## Development
 
