@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { sep } from "node:path";
-import { LOOPBACK_HOSTS, send, sendFile } from "./app.ts";
+import { guard, send, sendFile } from "./app.ts";
 import type { Library } from "./library.ts";
 
 // `--run-html`: the files the docs link to (an HTML map, say), served so they
@@ -30,9 +30,9 @@ export function rootUrlPath(root: string): string {
 export function createFileServer({ library, anyHost }: { library: Library; anyHost: boolean }) {
   const rootParts = library.root.split(sep).filter(Boolean);
   return (req: IncomingMessage, res: ServerResponse) => {
-    const hostname = (req.headers.host ?? "").replace(/:\d+$/, "");
-    if (!anyHost && !LOOPBACK_HOSTS.has(hostname)) return send(res, 403, "This server only answers to localhost.");
-    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
+    // Same-site: md-display's page on the main port links here, and a page here loads its own files.
+    // Not cross-site: any site the reader visits could otherwise run a served .js or probe for a file.
+    if (!guard(req, res, { anyHost, sites: ["same-origin", "same-site", "none"], policy: "same-site" })) return;
     let parts: string[];
     try {
       parts = new URL(req.url ?? "/", "http://localhost").pathname.split("/").filter(Boolean).map(decodeURIComponent);

@@ -47,6 +47,31 @@ const PASSIVE_TYPES = new Set([".md", ".markdown", ".txt", ".png", ".jpg", ".jpe
  */
 const FILE_CSP = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
 export const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Who may read from a server of md-display's: every one of its servers answers
+ * through this (the page and API here, linked files in files.ts), so none forgets
+ * a part. Refuses, and returns false, for: a Host other than this machine (DNS
+ * rebinding) unless serving to the network; a method other than GET or HEAD;
+ * and a request from a site not in `sites` (browsers say where a request came
+ * from: "none" is an address typed in). Allowed reads get a
+ * cross-origin-resource-policy, so a page elsewhere can't embed what they return.
+ */
+export function guard(
+  req: IncomingMessage,
+  res: ServerResponse,
+  { anyHost, sites, policy }: { anyHost: boolean; sites: readonly string[] | null; policy: "same-origin" | "same-site" | null },
+): boolean {
+  const hostname = (req.headers.host ?? "").replace(/:\d+$/, "");
+  if (!anyHost && !LOOPBACK_HOSTS.has(hostname)) return (send(res, 403, "This server only answers to localhost."), false);
+  if (req.method !== "GET" && req.method !== "HEAD") return (send(res, 405, "Method not allowed"), false);
+  const site = req.headers["sec-fetch-site"];
+  if (sites && typeof site === "string" && !sites.includes(site)) {
+    return (send(res, 403, "Only md-display's own pages can ask for this."), false);
+  }
+  if (policy) res.setHeader("cross-origin-resource-policy", policy);
+  return true;
+}
 const KEEPALIVE_MS = 25_000;
 
 export interface AppOptions {
@@ -74,15 +99,9 @@ export function createApp({ library, pageDir, demo, anyHost, htmlPort = null }: 
 
   const handler = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const hostname = (req.headers.host ?? "").replace(/:\d+$/, "");
-    if (!anyHost && !LOOPBACK_HOSTS.has(hostname)) return send(res, 403, "This server only answers to localhost.");
-    if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
-    if (url.pathname.startsWith("/api/")) {
-      // Browsers say where a request came from: "none" is the address typed in.
-      const site = req.headers["sec-fetch-site"];
-      if (site && site !== "same-origin" && site !== "none") return send(res, 403, "Only md-display's own page can ask for this.");
-      res.setHeader("cross-origin-resource-policy", "same-origin");
-    }
+    // The API answers only md-display's own page; the page itself, anyone who types its address.
+    const api = url.pathname.startsWith("/api/");
+    if (!guard(req, res, { anyHost, sites: api ? ["same-origin", "none"] : null, policy: api ? "same-origin" : null })) return;
 
     switch (url.pathname) {
       case "/api/server":

@@ -256,6 +256,36 @@ test.describe("--run-html", () => {
     expect(res.status()).toBe(403);
   });
 
+  // Guards against the file port answering other sites, as the API refuses them: any
+  // site the reader visits could otherwise run a served .js or probe for a file.
+  test("refuses other sites: a page elsewhere can't load or probe its files", async ({ page, request }) => {
+    writeMap();
+    const htmlPort = await freePort();
+    const base = await serve("--run-html", "--html-port", String(htmlPort), join(dir, "notes"));
+    const notes = realpathSync(join(dir, "notes")).split("/").map(encodeURIComponent).join("/");
+    const dataJs = `http://127.0.0.1:${htmlPort}${notes}/out/data.js`;
+    // localhost and 127.0.0.1 are different sites to the browser: the main page at localhost stands in for any other site.
+    await page.goto(base.replace("127.0.0.1", "localhost"));
+    const loaded = await page.evaluate(
+      (src) =>
+        new Promise((done) => {
+          const s = document.createElement("script");
+          s.src = src;
+          s.onload = () => done((window as unknown as { DATA?: string }).DATA ?? "loaded");
+          s.onerror = () => done("refused");
+          document.head.append(s);
+        }),
+      dataJs,
+    );
+    expect(loaded).toBe("refused");
+    // What a link from md-display's page (same site), or an address typed in (none), sends still works.
+    for (const site of ["same-origin", "same-site", "none"]) {
+      const res = await request.get(dataJs, { headers: { "sec-fetch-site": site } });
+      expect(res.status(), site).toBe(200);
+      expect(res.headers()["cross-origin-resource-policy"], site).toBe("same-site");
+    }
+  });
+
   test("off by default: the link stays inert, and nothing listens on a file port", async ({ page }) => {
     writeMap();
     const base = await serve(join(dir, "notes"));
