@@ -78,6 +78,24 @@ body {
   color: var(--link);
 }
 
+/* Which checkout the doc shown is in: a worktree stands out from the main checkout. */
+#mdd-doc-group {
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  /* Wrapped, not cut short: a long branch name would otherwise hide "(worktree)". */
+  overflow-wrap: anywhere;
+}
+
+#mdd-doc-group[data-kind="worktree"] {
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--active-bg);
+  color: var(--link);
+}
+
 #mdd-toolbar {
   display: flex;
   flex-direction: column;

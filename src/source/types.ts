@@ -7,6 +7,16 @@ export interface DocEntry {
   path: string;
   /** Shown in the dropdown; defaults to the path. */
   name?: string;
+  /** The checkout (or folder) it's in, from the local server: its heading in the dropdown. */
+  group?: DocGroup;
+}
+
+export interface DocGroup {
+  key: string;
+  /** "<project> · <branch>", or "📁 <folder>" outside git. */
+  label: string;
+  /** A project's main checkout, one of its worktrees, or a folder outside git. */
+  kind: "main" | "worktree" | "folder";
 }
 
 export interface DocSource {

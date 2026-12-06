@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import "./styles/app.css";
 import "./styles/slides.css";
-import { listDocRefs, type DocRef } from "./docs";
+import { groupLabel, listDocRefs, type DocRef } from "./docs";
 import { renderDocument } from "./render/document";
 import type { NavItem } from "./render/headings";
 import { parseFrontMatter } from "./render/frontmatter";
@@ -30,6 +30,7 @@ const content = document.getElementById("mdd-content")!;
 const rendered = document.getElementById("mdd-rendered")!;
 const rawSource = document.getElementById("mdd-raw-source")!;
 const docSelect = document.getElementById("mdd-doc-select") as HTMLSelectElement;
+const docGroup = document.getElementById("mdd-doc-group") as HTMLElement;
 const status = document.getElementById("mdd-status")!;
 /** A deck's sizing and its front matter's `style:`. */
 const deckStyle = document.head.appendChild(document.createElement("style"));
@@ -210,7 +211,9 @@ function show(doc: DocRef, keepScroll: boolean): void {
   rewriteLinks(fragment, targets);
   rendered.replaceChildren(fragment);
   fillRawSource(deck?.nav ?? plain!.headings);
-  document.title = `${(isDeck && meta.title) || doc.name} · md-display`;
+  document.title = [(isDeck && meta.title) || doc.name, doc.group && groupLabel(doc.group), "md-display"]
+    .filter(Boolean)
+    .join(" · ");
   restoreScroll();
   if (deck) {
     nav.show(deck.nav, ".slide-wrapper[id]");
@@ -247,6 +250,10 @@ async function openDoc(doc: DocRef, fragment = ""): Promise<void> {
   if (active !== doc) return; // another doc was chosen while this one was loading
   text = newText;
   docSelect.value = doc.id;
+  docGroup.hidden = !doc.group;
+  docGroup.textContent = doc.group ? groupLabel(doc.group) : "";
+  docGroup.title = docGroup.textContent;
+  docGroup.dataset.kind = doc.group?.kind ?? "";
   const url = new URL(location.href);
   url.searchParams.set("doc", doc.id);
   url.hash = fragment;

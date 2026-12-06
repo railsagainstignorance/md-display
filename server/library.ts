@@ -1,6 +1,7 @@
 import { watch as watchFs, type FSWatcher } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, relative, resolve, sep } from "node:path";
+import { checkoutOf, type Checkout } from "./checkouts.ts";
 
 // The files the server was started on: folders (searched for Markdown, as the
 // page searches an opened folder) and single files. Paths the page asks for
@@ -18,6 +19,24 @@ const SETTLE_MS = 50;
 
 export class LibraryError extends Error {}
 
+/** A doc as the page lists it: under its checkout (or served folder), named by its path there. */
+export interface DocListing {
+  /** Relative to the library's root: the doc's id in the page. */
+  path: string;
+  /** Relative to its group's folder: shown in the dropdown. */
+  name: string;
+  group: DocGroup;
+}
+
+export interface DocGroup {
+  /** Tells groups apart. */
+  key: string;
+  /** "<project> · <branch>" for a checkout, "📁 <folder>" otherwise. */
+  label: string;
+  /** A project's main checkout, one of its worktrees, or a folder outside git. */
+  kind: "main" | "worktree" | "folder";
+}
+
 export interface Library {
   /** The folder holding everything served, as a real path. */
   root: string;
@@ -26,6 +45,8 @@ export interface Library {
   /** The doc to open first: the file given, when started on one file. */
   startDoc: string | null;
   listDocs(): Promise<string[]>;
+  /** The docs grouped by checkout: projects in order, each main checkout before its worktrees. */
+  listGrouped(): Promise<DocListing[]>;
   /** The file at `path` under the root, as a real path; null if it's outside the root, hidden or missing. */
   resolve(path: string): Promise<string | null>;
   /** Calls `onChange` with each changed file's path; returns a function that stops watching. */
@@ -56,18 +77,52 @@ export async function openLibrary(args: string[]): Promise<Library> {
   const readable = entries.map((e) => (e.isDir ? e.path : dirname(e.path)));
   const only = entries.length === 1 ? entries[0] : null;
 
+  async function listDocs(): Promise<string[]> {
+    const found = new Set<string>();
+    for (const entry of entries) {
+      if (entry.isDir) await collectDocs(entry.path, 0, found);
+      else found.add(entry.path);
+    }
+    return [...found].map(toDocPath).sort(byFolderThenName);
+  }
+
   return {
     root,
     label: only && !only.isDir ? basename(only.path) : basename(root) || root,
     startDoc: only && !only.isDir ? toDocPath(only.path) : null,
 
-    async listDocs() {
-      const found = new Set<string>();
-      for (const entry of entries) {
-        if (entry.isDir) await collectDocs(entry.path, 0, found);
-        else found.add(entry.path);
-      }
-      return [...found].map(toDocPath).sort(byFolderThenName);
+    listDocs,
+
+    async listGrouped() {
+      const checkouts = new Map<string, Promise<Checkout | null>>();
+      const listed = await Promise.all(
+        (await listDocs()).map(async (path): Promise<DocListing & { order: string }> => {
+          const file = resolve(root, ...path.split("/"));
+          const folder = dirname(file);
+          if (!checkouts.has(folder)) checkouts.set(folder, checkoutOf(folder));
+          const checkout = await checkouts.get(folder)!;
+          if (checkout) {
+            const kind = checkout.worktree ? "worktree" : "main";
+            return {
+              path,
+              name: relative(checkout.root, file).split(sep).join("/"),
+              group: { key: `git:${checkout.root}`, label: `${checkout.project} · ${checkout.branch}`, kind },
+              order: `${checkout.project}\0${kind === "main" ? 0 : 1}\0${checkout.branch}`,
+            };
+          }
+          // Outside git: under the folder it was found in (the folder given, or a file's own).
+          const served = readable.filter((f) => file.startsWith(f + sep)).sort((a, b) => b.length - a.length)[0] ?? folder;
+          return {
+            path,
+            name: relative(served, file).split(sep).join("/"),
+            group: { key: `folder:${served}`, label: `📁 ${basename(served)}`, kind: "folder" },
+            order: `${basename(served)}\0\0${served}`,
+          };
+        }),
+      );
+      return listed
+        .sort((a, b) => a.order.localeCompare(b.order) || byFolderThenName(a.name, b.name))
+        .map(({ order: _, ...doc }) => doc);
     },
 
     async resolve(path) {

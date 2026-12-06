@@ -85,8 +85,8 @@ export function createApp({ library, pageDir, demo, anyHost }: AppOptions): Hand
       case "/api/server":
         return json(res, { app: "md-display", pid: process.pid, label: library.label, startDoc: library.startDoc, demo });
       case "/api/docs":
-        return library.listDocs().then(
-          (paths) => json(res, paths.map((path) => ({ path }))),
+        return library.listGrouped().then(
+          (docs) => json(res, docs),
           () => send(res, 500, "Couldn't list the docs."),
         );
       case "/api/file":

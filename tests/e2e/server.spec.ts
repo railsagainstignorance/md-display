@@ -83,6 +83,39 @@ test("serves the folder's docs with nothing to pick, images included", async ({ 
   await expect(page).toHaveURL(/\?doc=local%2Fsub%2Fb\.md$/);
 });
 
+test("tells a project's main checkout and its worktrees apart, and says which is shown", async ({ page }) => {
+  // git's layout by hand: a main checkout on main, and a worktree on feature/x pointing into it
+  const files: Record<string, string> = {
+    "proj/.git/HEAD": "ref: refs/heads/main\n",
+    "proj/.git/worktrees/x/HEAD": "ref: refs/heads/feature/x\n",
+    "proj/.git/worktrees/x/commondir": "../..\n",
+    "proj/LOG.md": "# Log on main\n",
+    "wt/x/.git": `gitdir: ${join(dir, "proj/.git/worktrees/x")}\n`,
+    "wt/x/LOG.md": "# Log on feature/x\n",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  await page.goto(await serve(join(dir, "proj/LOG.md"), join(dir, "wt/x/LOG.md")));
+  const select = page.locator("#mdd-doc-select");
+  await expect(select.locator('optgroup[label="proj · main"] option')).toHaveText(["LOG.md"]);
+  await expect(select.locator('optgroup[label="proj · feature/x (worktree)"] option')).toHaveText(["LOG.md"]);
+
+  const label = page.locator("#mdd-doc-group");
+  await page.goto(`${new URL(page.url()).origin}/?doc=local%2Fproj%2FLOG.md`);
+  await expect(page.locator("#mdd-rendered h1")).toHaveText("Log on main");
+  await expect(label).toHaveText("proj · main");
+  await expect(label).toHaveAttribute("data-kind", "main");
+  await expect(page).toHaveTitle("LOG.md · proj · main · md-display");
+
+  await select.selectOption("local/wt/x/LOG.md"); // switched with the dropdown
+  await expect(page.locator("#mdd-rendered h1")).toHaveText("Log on feature/x");
+  await expect(label).toHaveText("proj · feature/x (worktree)");
+  await expect(label).toHaveAttribute("data-kind", "worktree");
+  await expect(page).toHaveTitle("LOG.md · proj · feature/x (worktree) · md-display");
+});
+
 test("the compiled server, as packaged for release, serves the same", async ({ page }) => {
   await page.goto(await serveWith(COMPILED, join(dir, "notes")));
   await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
