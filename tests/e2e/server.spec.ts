@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -284,6 +284,20 @@ test.describe("--run-html", () => {
       expect(res.status(), site).toBe(200);
       expect(res.headers()["cross-origin-resource-policy"], site).toBe("same-site");
     }
+  });
+
+  // Guards against printing the address before the file port listens: whatever acts on
+  // that line (a script, a session, these tests) must find both ports answering.
+  test("the file port is listening once the address is printed", async () => {
+    const htmlPort = await freePort();
+    await serve("--run-html", "--html-port", String(htmlPort), join(dir, "notes"));
+    await new Promise<void>((resolve, reject) => {
+      const socket = connect(htmlPort, "127.0.0.1", () => {
+        socket.end();
+        resolve();
+      });
+      socket.on("error", reject);
+    });
   });
 
   test("off by default: the link stays inert, and nothing listens on a file port", async ({ page }) => {

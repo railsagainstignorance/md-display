@@ -136,24 +136,27 @@ async function main(): Promise<void> {
   server.on("error", (e: NodeJS.ErrnoException) =>
     fail(e.code === "EADDRINUSE" ? `port ${port} is in use. Try --next or another --port.` : e.message),
   );
-  server.listen(port, host, () => {
-    writeNote({ pid: process.pid, port, root: library.root });
-    const query = library.startDoc ? `?doc=${encodeURIComponent(`local/${library.startDoc}`)}` : "";
-    const url = `http://127.0.0.1:${port}/${query}`;
-    process.stdout.write(`md-display is serving ${library.label} at ${url}\nPress Ctrl+C to stop.\n`);
-    if (!LOOPBACK.has(host)) {
-      process.stdout.write(`⚠️ Listening on ${host}: anyone who can reach this machine can read these files.\n`);
-    }
-    // Started once the main server is listening, so its address is always the first printed.
-    if (fileServer && htmlPort) {
-      fileServer.listen(htmlPort, host, () =>
-        process.stdout.write(
-          `Linked files open as pages from http://127.0.0.1:${htmlPort}/ (--run-html): they can run scripts and reach the web.\n`,
-        ),
-      );
-    }
-    if (!values["no-browser"]) openBrowser(url);
-  });
+  const listening = (s: ReturnType<typeof createServer>, p: number) =>
+    new Promise<void>((resolve) => s.listen(p, host, resolve));
+  // Nothing is printed until every port listens: whatever acts on the printed address
+  // (a script, a session, the tests) must find each one answering.
+  await Promise.all([
+    listening(server, port),
+    fileServer && htmlPort ? listening(fileServer, htmlPort) : null,
+  ]);
+  writeNote({ pid: process.pid, port, root: library.root });
+  const query = library.startDoc ? `?doc=${encodeURIComponent(`local/${library.startDoc}`)}` : "";
+  const url = `http://127.0.0.1:${port}/${query}`;
+  process.stdout.write(`md-display is serving ${library.label} at ${url}\nPress Ctrl+C to stop.\n`);
+  if (!LOOPBACK.has(host)) {
+    process.stdout.write(`⚠️ Listening on ${host}: anyone who can reach this machine can read these files.\n`);
+  }
+  if (htmlPort) {
+    process.stdout.write(
+      `Linked files open as pages from http://127.0.0.1:${htmlPort}/ (--run-html): they can run scripts and reach the web.\n`,
+    );
+  }
+  if (!values["no-browser"]) openBrowser(url);
 
   let stopping = false;
   const shutdown = () => {
