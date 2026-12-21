@@ -104,6 +104,22 @@ body[data-nav="narrow"] .toolbar-heading {
   white-space: nowrap;
 }
 
+body[data-nav="narrow"] #mdd-toolbar button {
+  padding-right: 4px;
+  padding-left: 4px;
+}
+
+/* Each button's short label in the narrow nav, its full one otherwise
+   (ui/toolbar.ts). Hidden with display, so screen readers hear one. */
+#mdd-toolbar .label-short,
+body[data-nav="narrow"] #mdd-toolbar .label-full {
+  display: none;
+}
+
+body[data-nav="narrow"] #mdd-toolbar .label-short {
+  display: inline;
+}
+
 body[data-nav="narrow"] #mdd-nav-links a {
   padding-right: 6px;
   padding-left: 6px;

@@ -32,6 +32,21 @@ test("the top-left button cycles the nav full, narrow, closed and back", async (
   expect(await navWidth(page)).toBe(270);
 });
 
+// Guards against the full labels being cut short in the narrow nav, where
+// "Open file…" and "Open folder…" both read "Open…".
+test("the narrow nav's buttons show short labels, uncut", async ({ page }) => {
+  const toolbar = page.locator("#mdd-toolbar");
+  await page.locator("#mdd-nav-toggle").click();
+  for (const name of ["📄 file", "📁 folder", "📝 raw md", "📋 copy", "🖨️ save pdf", "⬇️ downld"]) {
+    const b = toolbar.getByRole("button", { name, exact: true });
+    await expect(b).toBeVisible();
+    expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await page.locator("#mdd-nav-toggle").click();
+  await page.locator("#mdd-nav-toggle").click();
+  await expect(toolbar.getByRole("button", { name: "📄 Open file…", exact: true })).toBeVisible();
+});
+
 test("the nav's width is remembered across reloads", async ({ page }) => {
   await page.locator("#mdd-nav-toggle").click();
   await page.reload();
