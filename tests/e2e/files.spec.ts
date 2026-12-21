@@ -46,6 +46,31 @@ test.describe("with file handles (Chromium)", () => {
     await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
   });
 
+  // Guards against moves between docs replacing the history entry, which made
+  // Back leave the app altogether.
+  test("Back and Forward move between the docs and headings visited", async ({ page }) => {
+    await page.getByRole("button", { name: "📁 Open folder…" }).click();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
+    await page.getByText("to b", { exact: true }).click();
+    await expect(page).toHaveURL(/\?doc=local%2Fsub%2Fb\.md#part$/);
+    await page.locator("#mdd-doc-select").selectOption("local/a.md");
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
+
+    await page.goBack();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc B");
+    await expect(page.locator("#mdd-doc-select")).toHaveValue("local/sub/b.md");
+    await expect(page.locator("#user-content-part")).toBeInViewport();
+    await page.goBack();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
+    await expect(page).toHaveURL(/\?doc=local%2Fa\.md$/);
+
+    await page.goForward();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc B");
+    await page.goForward();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
+    await expect(page).toHaveURL(/\?doc=local%2Fa\.md$/);
+  });
+
   test("updates live when the file changes, keeping the reading position", async ({ page }) => {
     await page.getByRole("button", { name: "📁 Open folder…" }).click();
     await page.locator("#mdd-doc-select").selectOption("local/sub/b.md");

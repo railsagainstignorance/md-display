@@ -159,7 +159,7 @@ async function useLocalSource(source: DocSource, preferredId?: string | null): P
     return;
   }
   setStatus("");
-  await openDoc(own.find((d) => d.id === preferredId) ?? own[0]);
+  await openDoc(own.find((d) => d.id === preferredId) ?? own[0], "", "replace");
 }
 
 async function refreshDocs(): Promise<void> {
@@ -237,7 +237,27 @@ function scrollToFragment(fragment: string): void {
   (target?.closest<HTMLElement>(".slide-wrapper") ?? target)?.scrollIntoView();
 }
 
-async function openDoc(doc: DocRef, fragment = ""): Promise<void> {
+/**
+ * How a move records itself in the browser's history: a new entry, so Back
+ * returns to where the reader was; in place of the current one; or not at all,
+ * when Back or Forward has already set the URL.
+ */
+type HistoryEntry = "push" | "replace" | "keep";
+
+/** Points the URL at `doc` and `fragment`, recording the move as `entry` says. */
+function recordLocation(doc: DocRef, fragment: string, entry: HistoryEntry): void {
+  if (entry === "keep") return;
+  const url = new URL(location.href);
+  url.searchParams.set("doc", doc.id);
+  url.hash = fragment;
+  if (url.href === location.href) return;
+  if (entry === "push") history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+}
+
+// Every move a reader makes (another doc, a link, a heading) adds a history
+// entry; opening a folder or the first doc of a visit replaces it instead.
+async function openDoc(doc: DocRef, fragment = "", entry: HistoryEntry = "push"): Promise<void> {
   stopWatching?.();
   stopWatching = null;
   active = doc;
@@ -255,10 +275,7 @@ async function openDoc(doc: DocRef, fragment = ""): Promise<void> {
   docGroup.textContent = doc.group ? groupLabel(doc.group) : "";
   docGroup.title = docGroup.textContent;
   docGroup.dataset.kind = doc.group?.kind ?? "";
-  const url = new URL(location.href);
-  url.searchParams.set("doc", doc.id);
-  url.hash = fragment;
-  history.replaceState(null, "", url);
+  recordLocation(doc, fragment, entry);
   show(doc, false);
   scrollToFragment(fragment);
   stopWatching = doc.source.watch?.(doc.path, () => reread(doc)) ?? null;
@@ -293,7 +310,7 @@ rendered.addEventListener("click", (e) => {
   const href = link?.getAttribute("href") ?? "";
   if (href.startsWith("#")) {
     e.preventDefault();
-    history.replaceState(null, "", href);
+    if (active) recordLocation(active, href.slice(1), "push");
     scrollToFragment(href.slice(1));
     return;
   }
@@ -367,8 +384,26 @@ async function start(): Promise<void> {
     setStatus(`⚠️ There are no Markdown files in ${localSource?.label ?? "this folder"}.`);
     return;
   }
-  await openDoc(first, first.id === requestedAtStart ? fragment : "");
+  await openDoc(first, first.id === requestedAtStart ? fragment : "", "replace");
 }
+
+// Back and Forward: reopen the doc and heading the entry's URL names. The app
+// scrolls to them itself; the browser's own restoring would fight it.
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", () => {
+  const id = new URLSearchParams(location.search).get("doc");
+  const fragment = location.hash.slice(1);
+  const doc = docs.find((d) => d.id === id);
+  if (!doc) return;
+  if (doc !== active) {
+    openDoc(doc, fragment, "keep");
+  } else if (fragment) {
+    scrollToFragment(fragment);
+  } else {
+    content.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }
+});
 
 start();
 
