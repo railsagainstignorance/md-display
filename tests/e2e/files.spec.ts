@@ -90,6 +90,19 @@ test.describe("with file handles (Chromium)", () => {
     await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(before);
   });
 
+  // Guards against messages living in the nav, where closing it hid them.
+  test("a message shows above the doc, with the nav closed too", async ({ page }) => {
+    await clearFiles(page);
+    await writeFiles(page, { "notes.txt": "not markdown" });
+    await page.getByRole("button", { name: "📁 Open folder…" }).click();
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("⚠️ There are no Markdown files in 📁 notes.");
+    await page.locator("#mdd-nav-toggle").click();
+    await page.locator("#mdd-nav-toggle").click();
+    await expect(page.locator("#mdd-nav")).toBeHidden();
+    await expect(status).toBeVisible();
+  });
+
   test("updates live when the file changes, keeping the reading position", async ({ page }) => {
     await page.getByRole("button", { name: "📁 Open folder…" }).click();
     await page.locator("#mdd-doc-select").selectOption("local/sub/b.md");

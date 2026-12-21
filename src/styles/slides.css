@@ -298,6 +298,7 @@ body.presenting {
 
 body.presenting #mdd-nav,
 body.presenting #mdd-nav-toggle,
+body.presenting #mdd-status,
 body.presenting #mdd-raw-source,
 body.presenting .slide-notes,
 body.presenting .slide-wrapper.overflowing::before {

@@ -484,6 +484,7 @@ body.show-raw #mdd-rendered {
 
   #mdd-nav,
   #mdd-nav-toggle,
+  #mdd-status,
   .mermaidTooltip {
     display: none;
   }
@@ -500,11 +501,15 @@ body.show-raw #mdd-rendered {
   }
 }
 
-/* Opening files */
+/* Opening files. Messages show above the doc, not in the nav, so they're seen
+   with the nav narrow or closed. */
 #mdd-status {
-  margin: -4px 16px 12px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
   color: var(--danger);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 #mdd-rendered a.mdd-unavailable {
