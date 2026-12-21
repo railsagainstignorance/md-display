@@ -17,6 +17,7 @@ import { loadImages, rewriteLinks, type LinkTargets } from "./ui/links";
 import { elementForFragment } from "./ui/fragments";
 import { drawDiagrams } from "./ui/mermaid";
 import { Nav } from "./ui/nav";
+import { setUpNavWidth } from "./ui/navWidth";
 import { onLaunchFiles, pick, remembered, sourceFromDrop, type PickKind } from "./ui/opener";
 import { SlidesController } from "./ui/slides/controller";
 import { storedFlag, storeFlag, storedValue, storeValue } from "./ui/storage";
@@ -58,6 +59,7 @@ let stopWatching: (() => void) | null = null;
 const imageUrls = new Map<string, Promise<string | null>>();
 
 const nav = new Nav(document.getElementById("mdd-nav-links")!, rendered);
+setUpNavWidth(document.getElementById("mdd-nav-toggle") as HTMLButtonElement);
 const toolbar = new Toolbar(document.getElementById("mdd-toolbar")!, {
   openFiles: () => openPicked("files"),
   openFolder: () => openPicked("folder"),

@@ -43,6 +43,8 @@ Press 🔄 **Reload** (<kbd>l</kbd>) and choose the file again to see changes.
 
 The left nav lists every `#`, `##` and `###` heading. Clicking one scrolls to
 it, and the nav highlights whichever section you're reading.
+The button at the top left narrows the nav, then hides it, then brings it
+back. Back and Forward move between the docs and headings you've visited.
 
 ### Toolbar
 

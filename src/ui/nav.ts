@@ -22,8 +22,8 @@ export class Nav {
     private readonly links: HTMLElement,
     private readonly rendered: HTMLElement,
   ) {
-    // Scroll events don't bubble, so listen in the capture phase: the page
-    // scrolls #mdd-content on wide screens and the window on narrow ones.
+    // Scroll events don't bubble, so listen in the capture phase: it's
+    // #mdd-content that scrolls, not the window.
     document.addEventListener("scroll", () => this.updateActive(), { capture: true, passive: true });
     links.addEventListener("click", (e) => {
       const link = (e.target as Element).closest<HTMLAnchorElement>("a[data-id]");

@@ -68,6 +68,7 @@ Where a slide shows Markdown source, what it renders as is beside it.
 - The left nav lists every slide, by its first heading. Clicking one scrolls to it, and the nav highlights the slide you're on
 - Slides are indented by heading level: `#` slides are sections, `##` and `###` slides sit under them
 - The dropdown at the top switches between the files you opened, then these demo files
+- The button at the top left narrows the nav, hides it, then brings it back
 
 ---
 
