@@ -25,10 +25,17 @@ function isNavWidth(value: string | null): value is NavWidth {
   return (NAV_WIDTHS as readonly string[]).includes(value ?? "");
 }
 
-/** Wires `button` to cycle the nav's width, shown as `body[data-nav]`, starting from the remembered one. */
+/** Windows where the full nav would leave the doc too little room (as app.css's narrow-screen query). */
+const NARROW_WINDOW = "(max-width: 760px)";
+
+/**
+ * Wires `button` to cycle the nav's width, shown as `body[data-nav]`, starting
+ * from the remembered one; with none remembered, full, or narrow on a narrow
+ * window, such as a phone's.
+ */
 export function setUpNavWidth(button: HTMLButtonElement): void {
   const stored = storedValue("local", STORAGE_KEY);
-  let width: NavWidth = isNavWidth(stored) ? stored : "full";
+  let width: NavWidth = isNavWidth(stored) ? stored : matchMedia(NARROW_WINDOW).matches ? "narrow" : "full";
   const apply = () => {
     document.body.dataset.nav = width;
     button.title = button.ariaLabel = NEXT_ACTION[width];

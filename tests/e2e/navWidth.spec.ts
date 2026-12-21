@@ -54,6 +54,16 @@ test("the nav's width is remembered across reloads", async ({ page }) => {
   expect(await navWidth(page)).toBe(90);
 });
 
+// Guards against a first visit on a phone giving the full-width nav most of
+// the screen.
+test("a first visit on a narrow window starts with the nav narrow", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 700 } });
+  await page.goto("/");
+  await expect(page.locator("#mdd-rendered h1").first()).toBeVisible();
+  expect(await navWidth(page)).toBe(90);
+  await page.close();
+});
+
 test("on a narrow window the nav stays beside the doc", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   const nav = (await page.locator("#mdd-nav").boundingBox())!;
