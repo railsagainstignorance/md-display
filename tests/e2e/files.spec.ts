@@ -71,6 +71,25 @@ test.describe("with file handles (Chromium)", () => {
     await expect(page).toHaveURL(/\?doc=local%2Fa\.md$/);
   });
 
+  // Guards against Back reopening a doc at its top: the URL names the doc,
+  // not how far down the reader was.
+  test("Back to a doc returns to where the reader had scrolled", async ({ page }) => {
+    await page.getByRole("button", { name: "📁 Open folder…" }).click();
+    await page.locator("#mdd-doc-select").selectOption("local/sub/b.md");
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc B");
+    const content = page.locator("#mdd-content");
+    const back = page.getByText("back", { exact: true });
+    await back.scrollIntoViewIfNeeded();
+    const before = await content.evaluate((el) => el.scrollTop);
+    expect(before).toBeGreaterThan(0);
+    await back.click();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc A");
+
+    await page.goBack();
+    await expect(page.locator("#mdd-rendered h1")).toHaveText("Doc B");
+    await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(before);
+  });
+
   test("updates live when the file changes, keeping the reading position", async ({ page }) => {
     await page.getByRole("button", { name: "📁 Open folder…" }).click();
     await page.locator("#mdd-doc-select").selectOption("local/sub/b.md");

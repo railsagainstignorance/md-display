@@ -132,13 +132,20 @@ test("in-page links scroll to their heading", async ({ page }) => {
   await expect(page).toHaveURL(/#slide-decks$/);
 });
 
-// Guards against in-page links replacing the history entry, so Back left the app.
-test("Back after an in-page link returns to the top of the doc", async ({ page }) => {
-  await page.locator('#mdd-rendered a[href="#slide-decks"]').first().click();
+// Guards against in-page links replacing the history entry, so Back left the
+// app, and against Back losing the reader's place.
+test("Back after an in-page link returns to where the reader was", async ({ page }) => {
+  const content = page.locator("#mdd-content");
+  const link = page.locator('#mdd-rendered a[href="#slide-decks"]').first();
+  await content.evaluate((el) => (el.scrollTop = 100));
+  await expect(link).toBeInViewport();
+  const before = await content.evaluate((el) => el.scrollTop);
+  expect(before).toBe(100);
+  await link.click();
   await expect(page.locator("#user-content-slide-decks")).toBeInViewport();
   await page.goBack();
   await expect(page).not.toHaveURL(/#/);
-  await expect(page.locator("#mdd-rendered h1").first()).toBeInViewport();
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(before);
   await page.goForward();
   await expect(page.locator("#user-content-slide-decks")).toBeInViewport();
 });

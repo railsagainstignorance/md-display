@@ -246,6 +246,11 @@ function scrollToFragment(fragment: string): void {
  */
 type HistoryEntry = "push" | "replace" | "keep";
 
+/** What a history entry keeps that its URL can't: how far down the reader was. */
+interface EntryState {
+  scroll: number;
+}
+
 /** Points the URL at `doc` and `fragment`, recording the move as `entry` says. */
 function recordLocation(doc: DocRef, fragment: string, entry: HistoryEntry): void {
   if (entry === "keep") return;
@@ -253,11 +258,24 @@ function recordLocation(doc: DocRef, fragment: string, entry: HistoryEntry): voi
   url.searchParams.set("doc", doc.id);
   url.hash = fragment;
   if (url.href === location.href) return;
-  if (entry === "push") history.pushState(null, "", url);
-  else history.replaceState(null, "", url);
+  if (entry === "push") {
+    // The URL names the doc and heading, not the reading position: keep it on
+    // the entry being left, for Back to return to.
+    const leaving: EntryState = { scroll: content.scrollTop };
+    history.replaceState(leaving, "");
+    history.pushState(null, "", url);
+  } else {
+    history.replaceState(null, "", url);
+  }
 }
 
-// Every move a reader makes (another doc, a link, a heading) adds a history
+/** The reading position saved on the current entry, if any (see recordLocation). */
+function savedScroll(): number | undefined {
+  const state = history.state as Partial<EntryState> | null;
+  return typeof state?.scroll === "number" ? state.scroll : undefined;
+}
+
+// Every move a reader makes to another doc, or by a link, adds a history
 // entry; opening a folder or the first doc of a visit replaces it instead.
 async function openDoc(doc: DocRef, fragment = "", entry: HistoryEntry = "push"): Promise<void> {
   stopWatching?.();
@@ -389,22 +407,24 @@ async function start(): Promise<void> {
   await openDoc(first, first.id === requestedAtStart ? fragment : "", "replace");
 }
 
-// Back and Forward: reopen the doc and heading the entry's URL names. The app
-// scrolls to them itself; the browser's own restoring would fight it.
+// Back and Forward: reopen the doc the entry's URL names, where the reader
+// left it if the entry saved that, else at the URL's heading or the top. The
+// app scrolls itself; the browser's own restoring would fight it.
 history.scrollRestoration = "manual";
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", async () => {
   const id = new URLSearchParams(location.search).get("doc");
   const fragment = location.hash.slice(1);
+  const scroll = savedScroll();
   const doc = docs.find((d) => d.id === id);
   if (!doc) return;
   if (doc !== active) {
-    openDoc(doc, fragment, "keep");
-  } else if (fragment) {
-    scrollToFragment(fragment);
-  } else {
-    content.scrollTop = 0;
-    window.scrollTo(0, 0);
+    await openDoc(doc, fragment, "keep");
+    if (active !== doc) return; // another move came first
+  } else if (scroll === undefined) {
+    if (fragment) scrollToFragment(fragment);
+    else content.scrollTop = 0;
   }
+  if (scroll !== undefined) content.scrollTop = scroll;
 });
 
 start();
